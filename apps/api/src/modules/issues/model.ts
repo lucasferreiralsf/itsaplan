@@ -504,6 +504,35 @@ export const feedPageQuery = t.Object({
   ),
 });
 
+export const commentPageQuery = t.Object({
+  limit: t.Optional(t.Numeric({ description: '1-100. Default 25.' })),
+  cursor: t.Optional(t.String({ description: 'nextCursor from the previous page, JSON-encoded.' })),
+});
+
+// CommentAuthor from activity.ts: the author typed the way a webhook actor is.
+export const CommentAuthorResponse = t.Object({
+  type: t.Union([t.Literal('human'), t.Literal('agent'), t.Literal('system')]),
+  id: t.Nullable(t.String()),
+  name: t.Nullable(t.String()),
+});
+
+// CommentRow from activity.ts: one comment or reply, without the change-log entries.
+export const CommentResponse = t.Object({
+  id: t.Number(),
+  issueId: t.Number(),
+  replyToId: t.Nullable(t.Number()),
+  author: CommentAuthorResponse,
+  body: t.Nullable(t.String()),
+  createdAt: t.String(),
+  editedAt: t.Nullable(t.String()),
+});
+
+// CommentPage from activity.ts: one page of an issue's comments, oldest first.
+export const CommentPageResponse = t.Object({
+  items: t.Array(CommentResponse),
+  nextCursor: FeedCursorResponse,
+});
+
 // FeedCounts from activity.ts: how many entries each feed filter keeps.
 export const FeedCountsResponse = t.Object({
   all: t.Number(),
