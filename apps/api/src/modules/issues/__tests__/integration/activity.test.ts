@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
-import { authedApi, type Api, createProject } from '#tests/helpers/app';
+import { apiKeyApi, authedApi, type Api, createProject } from '#tests/helpers/app';
+import { createAgent } from '#tests/helpers/agents';
 import { signUpTestUser, type TestUser } from '#tests/helpers/auth';
 import { resetDb } from '#tests/helpers/db';
 
@@ -842,6 +843,59 @@ describe('issue activity', () => {
     });
   });
 
+  describe('comment list', () => {
+    it('lists the comments oldest first, without the change log', async () => {
+      const { asOwner, columnId } = await setupProject();
+      const issue = (await createIssue(asOwner, columnId)).data!;
+      const issues = asOwner.issues({ issueId: issue.id });
+      await issues.comments.post({ body: 'first' });
+      await issues.comments.post({ body: 'second' });
+
+      const res = await issues.comments.get({ query: {} });
+      expect(res.status).toBe(200);
+      expect(res.data?.items.map((c) => c.body)).toEqual(['first', 'second']);
+    });
+
+    it('types the author as a person, or as an agent by its bot user', async () => {
+      const { asOwner, owner, columnId } = await setupProject();
+      const issue = (await createIssue(asOwner, columnId)).data!;
+      const agent = await createAgent(asOwner, 'MKT', {
+        name: 'Orca Bot',
+        username: 'orca',
+        kind: 'external',
+      });
+      const botKey = agent.data!.apiKey!;
+      await asOwner.issues({ issueId: issue.id }).comments.post({ body: 'from a person' });
+      await apiKeyApi(botKey).issues({ issueId: issue.id }).comments.post({ body: 'from the bot' });
+
+      const res = await asOwner.issues({ issueId: issue.id }).comments.get({ query: {} });
+      expect(res.data?.items.map((c) => c.author)).toEqual([
+        { type: 'human', id: owner.userId, name: 'Owner' },
+        { type: 'agent', id: agent.data!.agent.userId, name: 'Orca Bot' },
+      ]);
+    });
+
+    it('pages with limit and the JSON-encoded nextCursor', async () => {
+      const { asOwner, columnId } = await setupProject();
+      const issue = (await createIssue(asOwner, columnId)).data!;
+      const issues = asOwner.issues({ issueId: issue.id });
+      for (const body of ['a', 'b', 'c']) await issues.comments.post({ body });
+
+      const first = await issues.comments.get({ query: { limit: 2 } });
+      expect(first.data?.items.map((c) => c.body)).toEqual(['a', 'b']);
+      const cursor = JSON.stringify(first.data!.nextCursor);
+      const second = await issues.comments.get({ query: { limit: 2, cursor } });
+      expect(second.data?.items.map((c) => c.body)).toEqual(['c']);
+      expect(second.data?.nextCursor).toBeNull();
+    });
+
+    it('returns 404 for a missing issue', async () => {
+      const { asOwner } = await setupProject();
+      const res = await asOwner.issues({ issueId: 999999 }).comments.get({ query: {} });
+      expect(res.status).toBe(404);
+    });
+  });
+
   describe('access', () => {
     it('denies a non-member on the feed, timeline and comment routes', async () => {
       const { asOwner, columnId } = await setupProject();
@@ -857,6 +911,9 @@ describe('issue activity', () => {
         (await outsider.issues({ issueId: issue.id }).feed.grouped.get({ query: {} })).status,
       ).toBe(403);
       expect((await outsider.issues({ issueId: issue.id }).timeline.get()).status).toBe(403);
+      expect(
+        (await outsider.issues({ issueId: issue.id }).comments.get({ query: {} })).status,
+      ).toBe(403);
       expect(
         (
           await outsider
