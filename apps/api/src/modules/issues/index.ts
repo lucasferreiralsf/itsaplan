@@ -54,6 +54,7 @@ import {
   getIssueFieldValues,
 } from './service';
 import {
+  listComments,
   listFeed,
   countFeed,
   listFeedRange,
@@ -154,8 +155,10 @@ import {
   crossProjectIssueHitCompact,
   issueWriteCompact,
   FeedItemResponse,
+  CommentPageResponse,
   FeedPageResponse,
   GroupedFeedPageResponse,
+  commentPageQuery,
   feedPageQuery,
   FeedCountsResponse,
   TimelineSegmentResponse,
@@ -1690,6 +1693,28 @@ export const issueRoutes = new Elysia({ name: 'issues', detail: { tags: ['Issues
           'default. A page holds top-level entries. Each comment comes with its replies, which ' +
           'have the parent id in replyToId.',
         ...mcpTool('list_issue_activity'),
+      },
+    },
+  )
+
+  // The comments of an issue, oldest first, a page per call. Each author is typed as a
+  // webhook actor is, so a reader tells a person from an agent's bot user.
+  .get(
+    '/issues/:issueId/comments',
+    async ({ params, query }) =>
+      listComments(params.issueId, { limit: query.limit, cursor: feedCursor(query.cursor) }),
+    {
+      params: issueParams,
+      query: commentPageQuery,
+      workItem: 'read',
+      response: { 200: CommentPageResponse, ...commonErrors },
+      detail: {
+        summary: 'List comments',
+        description:
+          "List an issue's comments, oldest first, replies included. Pass nextCursor back as " +
+          'the JSON-encoded cursor for the next page. An author is a person, an agent or a ' +
+          'system writer, with the name the comment was written under.',
+        ...mcpTool('list_comments'),
       },
     },
   )

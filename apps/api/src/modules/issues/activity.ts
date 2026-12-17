@@ -1,4 +1,5 @@
 import {
+  aiAgent,
   db,
   issue,
   issueActivity,
@@ -202,6 +203,67 @@ export async function listFeed(issueId: number, opts: FeedPageOptions = {}): Pro
     items: await withCommentDetails([...items, ...replies]),
     nextCursor: hasMore && last ? { ts: last.cursorTs, id: last.id } : null,
   };
+}
+
+export interface CommentAuthor {
+  type: 'human' | 'agent' | 'system';
+  id: string | null;
+  name: string | null;
+}
+
+export interface CommentRow {
+  id: number;
+  issueId: number;
+  replyToId: number | null;
+  author: CommentAuthor;
+  body: string | null;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export interface CommentPage {
+  items: CommentRow[];
+  nextCursor: FeedCursor | null;
+}
+
+// One page of an issue's comments, oldest first, replies included beside the comment they
+// answer. The author is typed as a webhook actor is: an agent when its user is an agent's
+// bot user, a system writer when no user wrote it.
+export async function listComments(
+  issueId: number,
+  opts: { limit?: number; cursor?: FeedCursor | null } = {},
+): Promise<CommentPage> {
+  const page = await listFeed(issueId, { ...opts, filter: 'comments', order: 'asc' });
+  const userIds = [
+    ...new Set(page.items.flatMap((item) => (item.actorUserId ? [item.actorUserId] : []))),
+  ];
+  const agents = new Set(
+    userIds.length
+      ? (
+          await db
+            .select({ userId: aiAgent.userId })
+            .from(aiAgent)
+            .where(inArray(aiAgent.userId, userIds))
+        ).map((row) => row.userId)
+      : [],
+  );
+  const items = page.items
+    .map((item): CommentRow => ({
+      id: item.id,
+      issueId: item.issueId,
+      replyToId: item.replyToId,
+      author: {
+        type:
+          item.actorUserId == null ? 'system' : agents.has(item.actorUserId) ? 'agent' : 'human',
+        id: item.actorUserId,
+        name: item.actorName,
+      },
+      body: item.body,
+      createdAt: item.createdAt,
+      editedAt: item.editedAt,
+    }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
+  return { items, nextCursor: page.nextCursor };
 }
 
 // How many entries each tab of the activity log holds. A reply is a comment and

@@ -10,6 +10,7 @@ export const DISCOVER_QUERIES: [query: string, tool: string][] = [
   ['archive issue', 'archive_issue'],
   ['create webhook', 'create_webhook'],
   ['issue activity', 'list_issue_activity'],
+  ['list comments', 'list_comments'],
   ['project members', 'list_members'],
   ['finish cycle', 'finish_cycle'],
 
@@ -21,6 +22,7 @@ export const DISCOVER_QUERIES: [query: string, tool: string][] = [
   ['archive ticket', 'archive_issue'],
   ['move task to another project', 'move_issue'],
   ['ticket history', 'list_issue_activity'],
+  ['read ticket comments', 'list_comments'],
   ['list sprints', 'list_cycles'],
   ['start next sprint', 'start_next_cycle'],
   ['create epic', 'create_initiative'],
